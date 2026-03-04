@@ -1,0 +1,293 @@
+--[[ 
+    PAINEL DE MENSAGENS RÁPIDAS - VERSÃO DEFINITIVA
+    BASEADO NO SISTEMA REAL DO BROOKHAVEN
+]]
+
+-- Services
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
+local LocalPlayer = Players.LocalPlayer
+local StarterGui = game:GetService("StarterGui")
+
+-- Variáveis
+local painelAberto = false
+local menuFrame
+local botaoFlutuante
+local rgbElements = {}
+local arrastando = false
+local dragStart
+local startPos
+local dragInput
+local canalChat = nil
+
+-- Sistema RGB
+local function ApplyRGB(obj, property)
+    table.insert(rgbElements, {Object = obj, Property = property})
+end
+
+RunService.RenderStepped:Connect(function()
+    local hue = tick() % 5 / 5
+    local color = Color3.fromHSV(hue, 0.8, 1)
+    for i, item in ipairs(rgbElements) do
+        if item.Object and item.Object.Parent then
+            item.Object[item.Property] = color
+        else
+            table.remove(rgbElements, i)
+        end
+    end
+end)
+
+-- =============================================
+-- FUNÇÃO CORRIGIDA - BASEADA NO BROOKHAVEN
+-- =============================================
+local function EnviarMensagem(texto)
+    pcall(function()
+        -- ESPERA O CHAT CARREGAR (crucial!)
+        if not TextChatService.TextChannels then
+            task.wait(1)
+        end
+        
+        -- TENTA DIFERENTES CANAIS (igual ao Brookhaven)
+        local canais = {"RBXGeneral", "RBXSystem", "General", "All"}
+        local canalEnviado = false
+        
+        for _, nomeCanal in ipairs(canais) do
+            pcall(function()
+                local canal = TextChatService.TextChannels:FindFirstChild(nomeCanal)
+                if canal and not canalEnviado then
+                    -- MÉTODO 1: SendAsync (envia como jogador)
+                    canal:SendAsync(texto)
+                    canalEnviado = true
+                    
+                    -- MÉTODO 2: DisplaySystemMessage (fallback)
+                    if not canalEnviado then
+                        canal:DisplaySystemMessage(LocalPlayer.Name .. ": " .. texto)
+                        canalEnviado = true
+                    end
+                end
+            end)
+        end
+        
+        -- FEEDBACK VISUAL
+        StarterGui:SetCore("SendNotification", {
+            Title = canalEnviado and "✅ Enviado!" or "⚠️ Tentando...",
+            Text = texto,
+            Duration = 1
+        })
+    end)
+end
+
+-- ESPERAR CHAT CARREGAR (igual ao Brookhaven)
+local function esperarChatCarregar()
+    repeat
+        task.wait(0.5)
+    until TextChatService.TextChannels and #TextChatService.TextChannels:GetChildren() > 0
+end
+esperarChatCarregar()
+
+-- CRIAR INTERFACE (MESMO DESIGN)
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MensagensRapidas"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- BOTÃO FLUTUANTE (REDONDO)
+botaoFlutuante = Instance.new("TextButton")
+botaoFlutuante.Size = UDim2.new(0, 50, 0, 50)
+botaoFlutuante.Position = UDim2.new(0, 20, 0, 150)
+botaoFlutuante.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+botaoFlutuante.Text = "💬"
+botaoFlutuante.TextColor3 = Color3.fromRGB(255, 255, 255)
+botaoFlutuante.Font = Enum.Font.GothamBold
+botaoFlutuante.TextSize = 24
+botaoFlutuante.Parent = ScreenGui
+Instance.new("UICorner", botaoFlutuante).CornerRadius = UDim.new(1, 0)
+local ToggleStroke = Instance.new("UIStroke", botaoFlutuante)
+ToggleStroke.Thickness = 2
+ApplyRGB(ToggleStroke, "Color")
+
+-- FUNÇÃO PARA ARRASTAR
+local function MakeDraggable(obj)
+    obj.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            arrastando = true
+            dragStart = input.Position
+            startPos = obj.Position
+        end
+    end)
+    
+    obj.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and arrastando then
+            local delta = input.Position - dragStart
+            obj.Position = UDim2.new(
+                startPos.X.Scale, 
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale, 
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+    
+    obj.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            arrastando = false
+        end
+    end)
+end
+MakeDraggable(botaoFlutuante)
+
+-- PAINEL PRINCIPAL
+menuFrame = Instance.new("Frame")
+menuFrame.Size = UDim2.new(0, 250, 0, 450)
+menuFrame.Position = UDim2.new(0.5, -125, 0.5, -225)
+menuFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+menuFrame.Visible = false
+menuFrame.Active = true
+menuFrame.Parent = ScreenGui
+MakeDraggable(menuFrame)
+
+-- Borda RGB
+local MainStroke = Instance.new("UIStroke", menuFrame)
+MainStroke.Thickness = 2
+ApplyRGB(MainStroke, "Color")
+Instance.new("UICorner", menuFrame).CornerRadius = UDim.new(0, 12)
+
+-- Overlay
+local BackgroundImage = Instance.new("ImageLabel")
+BackgroundImage.Size = UDim2.new(1, 0, 1, 0)
+BackgroundImage.Position = UDim2.new(0, 0, 0, 0)
+BackgroundImage.BackgroundTransparency = 1
+BackgroundImage.Image = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663340084125/JXBONAZoBmLfPwNL.png"
+BackgroundImage.ImageTransparency = 0.6
+BackgroundImage.ScaleType = Enum.ScaleType.Crop
+BackgroundImage.ZIndex = 10
+BackgroundImage.Active = false
+BackgroundImage.Parent = menuFrame
+Instance.new("UICorner", BackgroundImage).CornerRadius = UDim.new(0, 12)
+
+-- Título
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.Text = "MENSAGENS RÁPIDAS"
+Title.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 14
+Title.Parent = menuFrame
+Instance.new("UICorner", Title).CornerRadius = UDim.new(0, 12)
+
+-- Scroll de mensagens
+local Container = Instance.new("ScrollingFrame")
+Container.Size = UDim2.new(1, -20, 1, -60)
+Container.Position = UDim2.new(0, 10, 0, 45)
+Container.BackgroundTransparency = 1
+Container.CanvasSize = UDim2.new(0, 0, 0, 0)
+Container.ScrollBarThickness = 4
+Container.ScrollBarImageColor3 = Color3.fromRGB(100, 0, 255)
+Container.Parent = menuFrame
+
+local UIList = Instance.new("UIListLayout")
+UIList.Padding = UDim.new(0, 5)
+UIList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+UIList.SortOrder = Enum.SortOrder.LayoutOrder
+UIList.Parent = Container
+
+UIList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    Container.CanvasSize = UDim2.new(0, 0, 0, UIList.AbsoluteContentSize.Y + 10)
+end)
+
+-- LISTA DE MENSAGENS
+local mensagens = {
+    "Oi",
+    "GG easy",
+    "burro ruim",
+    "muito fácil",
+    "muito boot",
+    "fácil demais",
+    "brabo dms",
+    "kkkkj",
+    "noob",
+    "tá chorando?",
+    "desiste",
+    "vai treinar",
+    "lixo",
+    "hacker",
+    "report",
+    "traidor",
+    "calma calabreso",
+    "safadinho 😏",
+    "ui ui 😳",
+    "só no grau",
+    "roda roda jequiti",
+    "que isso meu filho",
+    "cade o adm?",
+    "vtnc",
+    "de graça",
+    "passei a rocha",
+    "BRAVO DEMAIS 🔥",
+    "humilhou",
+    "passou o rodo",
+    "limpou",
+    "cai dentro",
+    "senta lá",
+    "placa de video",
+    "pc fraco",
+    "wi-fi de padaria",
+    "lagado",
+    "travou",
+    "kkk eae men"
+}
+
+-- Criar botões de mensagem
+for _, msg in ipairs(mensagens) do
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 35)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    btn.Text = msg
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 13
+    btn.Parent = Container
+    
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    
+    local stroke = Instance.new("UIStroke", btn)
+    stroke.Thickness = 1
+    stroke.Color = Color3.fromRGB(60, 60, 60)
+    
+    -- Efeito hover
+    btn.MouseEnter:Connect(function()
+        btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    end)
+    
+    btn.MouseLeave:Connect(function()
+        btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    end)
+    
+    -- ENVIAR MENSAGEM (AGORA CORRETO!)
+    btn.MouseButton1Click:Connect(function()
+        EnviarMensagem(msg)
+    end)
+end
+
+-- Botão abrir/fechar
+botaoFlutuante.MouseButton1Click:Connect(function()
+    painelAberto = not painelAberto
+    menuFrame.Visible = painelAberto
+    botaoFlutuante.Text = painelAberto and "✕" or "💬"
+end)
+
+-- Notificação
+StarterGui:SetCore("SendNotification", {
+    Title = "Mensagens Rápidas",
+    Text = "✅ VERSÃO DEFINITIVA - Baseada no Brookhaven",
+    Duration = 3
+})
